@@ -14,6 +14,14 @@ about 104 GB reserved blocks of 2 KB):
 
 After each step lib/pfscheck.py reads the image on the host. Output and
 logs in work/pfsbig/.
+
+The machine of this check is a 68030 with 64 MB of Zorro III memory
+whatever PFS_MODEL and PFS_CPU say (PFS_EMU sets another): the checker
+keeps the volume's bitmap in memory, and with too little it prints
+"DOCTOR ERROR: out of memory", leaves the bitmap unchecked and still ends
+with "No errors found" (2 MB: both sizes; 8 MB: 110 GB). A run that
+stands still is made once more: the checker was seen to stop between two
+phases on the fastest CPU in about one run of five, with nothing changed.
 """
 import os, subprocess, sys
 
@@ -21,6 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 OUT = os.path.join("work", "pfsbig")
 os.environ.setdefault("PFS_FAST", "1")              # (what ends up on the disk is checked, not timing)
+os.environ.setdefault("PFS_EMU", "cpu_model=68030 cpu_24bit_addressing=false z3mem_size=64")
 
 
 def host(hdf):
@@ -31,9 +40,16 @@ def host(hdf):
 
 def doctor(tool, hdf, log):
     env = dict(os.environ, PFSKS_WAIT=os.environ.get("PFSKS_WAIT", "3000"))
-    r = subprocess.run([sys.executable, "lib/pfsks.py", hdf, "--doctor", tool], capture_output=True, text=True, env=env)
-    open(log, "w").write(r.stdout + r.stderr)
-    keep = [l for l in r.stdout.splitlines() if l.startswith(("ERROR", "DOCTOR ERROR", "WARNING", "FIXED", "doctor", "pfsks:"))
+    note = []
+    for attempt in (1, 2):
+        r = subprocess.run([sys.executable, "lib/pfsks.py", hdf, "--doctor", tool], capture_output=True, text=True, env=env)
+        open(log if attempt == 2 or "given up" not in r.stdout else log.replace(".log", ".stalled.log"), "w").write(r.stdout + r.stderr)
+        if "given up" not in r.stdout:
+            break
+        if attempt == 1:                    # (said in words no result is read from)
+            note = ["note: the first run stood still (%s); this is the second" %
+                    r.stdout.split("the log's last line: ")[-1].strip()[:60]]
+    keep = note + [l for l in r.stdout.splitlines() if l.startswith(("ERROR", "DOCTOR ERROR", "WARNING", "FIXED", "doctor", "pfsks:", "no result"))
             or " rc " in l or l.startswith(("Reserved blocksize", "Total blocks", "Option mask"))]
     return keep
 

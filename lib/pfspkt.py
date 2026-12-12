@@ -21,7 +21,7 @@ A check's verdict:
 Scripts, pkt and the logs travel on a second disk (an FFS image made and
 read with amitools' xdftool); the logs stay in work/pfspkt/.
 """
-import json, os, shutil, struct, subprocess, sys, zlib
+import json, os, struct, subprocess, sys, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)

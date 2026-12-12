@@ -97,8 +97,12 @@ def main():
         rcs = got.get(name)
         if rcs is None:
             v = "not reached"
-        elif want is None:
-            v = "see log (%d of %d commands returned 0)" % (rcs.count(0), len(rcs))
+        elif want is None:              # full: a copy fails for want of room; info, delete, info after it work
+            if any(rcs[:-3]) and rcs[-3:] == [0, 0, 0]:
+                v = "as expected (full after %d copies)" % next(i for i, r in enumerate(rcs) if r)
+            else:
+                v = "DIFFERS: %d of %d commands returned 0, the last three %s" % (rcs.count(0), len(rcs), rcs[-3:])
+                bad += 1
         elif len(rcs) == len(want) and all(w is None or bool(w) == bool(r) for w, r in zip(want, rcs)):
             v = "as expected"
         else:

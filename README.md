@@ -9,7 +9,7 @@ writes a report.
 
 ```sh
 ./pfs3-checker.py --check-requirements     # what is installed, what is missing
-./pfs3-checker.py --check-all              # every check (about 80 minutes)
+./pfs3-checker.py --check-all              # every check (about 100 minutes)
 ./pfs3-checker.py --check-packets --check-perf
 ./pfs3-checker.py --check-tools --package packages/NAME --handler pfs3aio-largefile
 ./pfs3-checker.py --create-report output/RUN   # the report again, with the review
@@ -40,7 +40,7 @@ reviewer's reading.
 | `--check-clean` | Every file of a filled volume read, files written and deleted, `pfsdoctor CHECK` before and after. | 4 min |
 | `--check-update` | `pfsupdate` into the RDB and back, over four boots. | 3 min |
 | `--check-corpus` | 27 volumes with one structure damaged each: what the handler reads, what `pfsdoctor REPAIR` saves. | 45 min |
-| `--check-big` | Volumes of 6 GB and 110 GB (sparse files). | 2 min |
+| `--check-big` | Volumes of 6 GB and 110 GB (sparse files): formatted, used, checked by `pfsdoctor`. Always on a 68030 with 64 MB: the checker keeps the bitmap in memory. | 20 min |
 
 ## Machines
 
@@ -144,6 +144,13 @@ docker run --rm \
 - No power-loss test: the emulator hands writes to the image file in its
   own order, so a killed emulator is not a pulled plug.
 - Packets carry valid arguments only.
+- The checks of damaged and of large volumes run the CPU as fast as the
+  host allows (hours otherwise). A run that stands still there is named
+  with the last line of its log; whether real hardware stands still at
+  the same place is not known.
+- A check is "fail" when a line of its output is a finding (`findings`
+  in its `check.json`); for the damaged volumes that is the expected
+  result, not a verdict on the handler.
 - Not sent at all: the handler's private repair packets and the 64 bit
   packets of the large-file variants (the report lists them).
 

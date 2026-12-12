@@ -16,7 +16,7 @@ image on the host.
 
 The logs stay in work/pfsks<BENCH_TAG>/tools<SIZE>.log.
 """
-import hashlib, os, shutil, struct, sys
+import hashlib, os, struct, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)

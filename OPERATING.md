@@ -54,7 +54,7 @@ Go on when the last line is `All requirements are met.`
 
 Unless the person named checks, a package (`--package`), a handler
 (`--handler`) or machines (`--machine`), run every check on the default
-machine. That takes about 80 minutes, more than a command of yours may
+machine. That takes about 100 minutes, more than a command of yours may
 run: start it detached and look in on it.
 
     mkdir -p output

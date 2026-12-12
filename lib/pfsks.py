@@ -96,7 +96,7 @@ def run(hdf, adf, rom=ROM, cancel=False, more=()):
 
     It is given up as hung when no disk of the machine was written to for
     PFSKS_STALL seconds (300 on the fast machine, else 900): a machine that works writes its log, one
-    that loops or waits writes nothing. PFSKS_WAIT (600) is the limit for
+    that loops or waits writes nothing. PFSKS_WAIT (600 s) is the limit for
     a run that keeps writing."""
     log = open(os.path.join(OUT, "kick.log"), "w")
     env = rb.env()

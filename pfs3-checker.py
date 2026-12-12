@@ -11,7 +11,8 @@ Kickstart and writes a report.
 
 Where things are:
 
-    roms/        the Kickstart ROM (yours; the first *.rom is used)
+    roms/        Kickstart ROMs (yours; by default the last by name with "1200"
+                 in its name, else the first)
     workbench/   a Workbench 3.1 disk image (yours; the first *.adf)
     packages/    handler packages: directories or .lha archives; the last by
                  name is tested unless --package names one
@@ -51,11 +52,12 @@ CHECKS = [
     ("corpus", "Damaged volumes",
      "27 volumes with one structure damaged each: what the handler still reads, what pfsdoctor REPAIR saves.", 45),
     ("big", "Large volumes",
-     "Volumes of 6 GB and 110 GB (sparse files): formatted, used and checked.", 2),
+     "Volumes of 6 GB and 110 GB (sparse files): formatted, used and checked. On a 68030 with 64 MB whatever "
+     "the machine of the run: pfsdoctor needs the memory for the bitmap.", 20),
 ]
 NAMES = [c[0] for c in CHECKS]
 __doc__ += "".join("\n    %-8s %s (about %d min)" % (c[0], c[1], c[3]) for c in CHECKS) + "\n"
-BAD = re.compile(r"\b(DIFFERS|HUNG|FAIL|NORUN|INCOMPLETE|failed|Traceback|no result)\b|^\s*\d*\s*(DOCTOR )?ERROR", re.M)
+BAD = re.compile(r"\b(DIFFERS|HUNG|FAIL|NORUN|INCOMPLETE|failed|Traceback|no result|given up)\b|^\s*\d*\s*(DOCTOR )?ERROR", re.M)
 CLASSES = ("handler defect", "documented limit", "test fault", "follow-up", "undecided")     # (in the report's order)
 SEVERITIES = ("data loss", "wrong result", "wrong error code", "missing feature", "none")
 
@@ -259,8 +261,9 @@ def run_check(name, pkg, handler, base, run_dir, machine):
                 shutil.copy(src, dst)
     if os.path.exists(os.path.join(out, "clean.hdf")):
         os.remove(os.path.join(out, "clean.hdf"))
-    status = "fail" if rc or BAD.search(text) else "pass"
-    res = dict(name=name, status=status, exit=rc, seconds=round(took), stdout="stdout.txt")
+    marked = [l.strip()[:200] for l in text.splitlines() if BAD.search(l)]      # the lines that make it "fail"
+    status = "fail" if rc or marked else "pass"
+    res = dict(name=name, status=status, exit=rc, seconds=round(took), stdout="stdout.txt", findings=marked[:200])
     json.dump(res, open(os.path.join(out, "check.json"), "w"), indent=1)
     return res
 
@@ -446,6 +449,8 @@ def report(run_dir):
         elif name == "perf" and res:
             out.append(perf_html(res))
         else:
+            if c.get("findings"):
+                out.append("<h3>Lines that count as findings (%d)</h3>" % len(c["findings"]) + table(["Line"], [[l] for l in c["findings"]]))
             text = open(os.path.join(run_dir, name, "stdout.txt"), errors="replace").read()
             text = "\n".join(l for l in text.splitlines() if l.strip(".") and not l.startswith("Assembled"))
             out.append("<pre>%s</pre>" % esc(text[-60000:]))
@@ -486,7 +491,8 @@ Files:
 
 Tasks:
 1. Cross-check. For every FAIL, UNSUP and NORUN in `packets/result.json`, and for every
-   line with DIFFERS, HUNG, ERROR or a non-zero exit in the other checks, find the
+   line with DIFFERS, HUNG, ERROR, "given up" or a non-zero exit in the other checks
+   (`findings` in each `check.json` lists them), find the
    evidence in the raw logs and decide its class:
    %(classes)s
    ("test fault": the expectation is wrong; "follow-up": it only fails because an
@@ -551,8 +557,10 @@ def main():
         install_tools(a.install_tools)
         return 0
     if a.create_report:                     # a run, or a run of several machines
+        if not os.path.isdir(a.create_report):
+            sys.exit("no directory " + a.create_report)
         runs = [d for d in [a.create_report] + sorted(os.path.join(a.create_report, n) for n in os.listdir(a.create_report))
-                if os.path.exists(os.path.join(d, "summary.json")) and json.load(open(os.path.join(d, "summary.json")))["checks"]]
+                if os.path.isfile(os.path.join(d, "summary.json")) and json.load(open(os.path.join(d, "summary.json")))["checks"]]
         for d in runs:
             prompt(d)
             print(report(d))
