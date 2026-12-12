@@ -40,6 +40,8 @@ with tempfile.TemporaryDirectory() as run:
     assert verdict(dict(good, evidence=""))[1]
     assert verdict(dict(check="ops", title="t", severity="none", assessment="a", evidence="e", **{"class": "undecided"}))[1] == []
     assert verdict(good, statement=3)[1]
+    assert verdict(dict(good, chapter={}))[1] and verdict(dict(good, check="ops", chapter=[]))[1]
+    assert verdict(dict(good, reproduce=5))[1]
     open(os.path.join(run, "review.json"), "w").write("{")
     assert c.review(run)[1]
 print("ok")

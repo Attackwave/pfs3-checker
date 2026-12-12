@@ -145,7 +145,7 @@ def commentpast(v):
     v.img[e + 18 + v.img[e + 17]] = 200
 
 def chainpast(v):
-    "the last entry of a directory block runs past the block"
+    "the last entry of a directory block claims 254 bytes, more than its name and comment have"
     v.img[v.root_entries()[-1]] = 254
 
 def shortentry(v):
@@ -231,58 +231,6 @@ def pristine():
     return {full.lower(): hashlib.sha1(v.c.cat(full)).hexdigest() for full, _, _ in v.c.files}
 
 
-def salvage(b, fz):
-    """mount fz0:, list every directory, read every file -> (mount result,
-    {path: sha1 of what was read without an error}, notes)"""
-    S = fz.S
-    r = b.call("vfs_mount", A0=fz.DEV, A1=fz.NAME)["D0"]
-    if r != 0:
-        return r, {}, []
-    got, notes, todo, ndirs = {}, [], ["fz0:"], 0
-    while todo and ndirs < 2000:
-        d = todo.pop()
-        ndirs += 1
-        fd = b.call("vfs_open", A0=b.path(d), D0=fz.FO_DIR)["D0"]
-        if fd < 0:
-            notes.append("%s: open %d" % (d, fd)); continue
-        for _ in range(256):
-            n = b.call("sys_readdir", D0=fd, A0=fz.DIRBUF, D1=fz.DIRBUF_SZ)["D0"]
-            if n <= 0:
-                if n < 0: notes.append("%s: readdir %d" % (d, n))
-                break
-            rec, o = b.mem.r_block(fz.DIRBUF, n), 0
-            while o + 44 <= n:
-                ln, typ = struct.unpack_from(">HH", rec, o)
-                no, nl = struct.unpack_from(">HH", rec, o + 40)
-                name = bytes(rec[o + no:o + no + nl]).decode("latin-1") if no else ""
-                o += ln
-                if ln < 44: break
-                if not name or "/" in name or name in (".", ".."):
-                    continue
-                full = d + ("" if d.endswith(":") else "/") + name
-                if typ == S("VT_DIR"):
-                    if len(full) < 300: todo.append(full)
-                    continue
-                f = b.call("vfs_open", A0=b.path(full), D0=fz.FO_READ)["D0"]
-                if f < 0:
-                    notes.append("%s: open %d" % (full, f)); continue
-                h, bad = hashlib.sha1(), 0
-                for _ in range(4096):
-                    k = b.call("vfs_fread", D0=f, A0=fz.FILEBUF, D1=fz.FILEBUF_SZ)["D0"]
-                    if k <= 0:
-                        bad = k
-                        break
-                    h.update(bytes(b.mem.r_block(fz.FILEBUF, k)))
-                b.call("vfs_close", D0=f)
-                if bad < 0:
-                    notes.append("%s: read %d" % (full, bad))
-                else:
-                    got["/" + full[4:].lower()] = h.hexdigest()
-        b.call("vfs_close", D0=fd)
-    b.call("vfs_umount_name", A0=fz.NAME)
-    return 0, got, notes
-
-
 # every file read ("bad NAME" for one Type fails on), then the repair
 KS_SCRIPT = """failat 21
 echo "read" >df0:log
@@ -359,7 +307,7 @@ def doctor(tool, names):
         except Exception:
             log = ""
         open(os.path.join(OUT, f.__name__ + ".log"), "w").write(log)
-        head = log.split("repair")[0]
+        head = log.split("\nrepair\n")[0]            # (a file's name may hold the word)
         unread = head.count("\nbad ")
         rcs = " ".join(l.lstrip(".").split(" rc ")[0][:1] + l.split(" rc ")[1] for l in log.splitlines() if " rc " in l)
         img = open(hdf, "rb").read()

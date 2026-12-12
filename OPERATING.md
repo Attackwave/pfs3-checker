@@ -45,7 +45,7 @@ write to them.) The image holds the emulator, the tools and the browser;
   output and `roms/README.md`, `workbench/README.md`,
   `packages/README.md` say it) and wait.
 - Amiberry, amitools or Chromium missing: say what is missing and how the
-  README installs it, or use the container (README, "Container") if
+  README installs it, or use the container (README, "Requirements") if
   Docker is there. Install system packages only if the person agrees.
 
 Go on when the last line is `All requirements are met.`

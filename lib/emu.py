@@ -2,7 +2,7 @@
 disk and the tools are, the floppy image tool, the Amiga helper programs,
 and an environment for an emulator that draws and plays nowhere.
 
-    roms/        the Kickstart ROM (the first *.rom; or PFS_ROM); the machine
+    roms/        Kickstart ROMs (default_rom() picks one; or PFS_ROM); the machine
                  around it is PFS_MODEL, PFS_CPU, PFS_CONTROLLER
     workbench/   the Workbench disk the boot floppies take their C commands
                  from (the first *.adf; or PFS_WB)

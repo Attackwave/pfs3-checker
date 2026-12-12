@@ -93,6 +93,8 @@ class Check:
         self.entries = []                          # (directory, type, anode, name, link field)
         ex = bytes(self.img[self.extension * self.bs:self.extension * self.bs + 512]) if self.extension else b""
         self.superindex = [u32(ex, 64 + 4 * k) for k in range(16)] if ex[:2] == b"EX" else [0] * 16
+        self.limit = self.disksize or 1 << 32      # block numbers end here
+        self.dirs = set()                          # directory anodes walked
 
     def block(self, n, kind=None):
         if not (self.firstres <= n <= self.lastres):
@@ -142,6 +144,7 @@ class Check:
             if nr in seen:
                 self.err.append("%s: anode chain loops at %d" % (what, nr)); break
             seen.add(nr)
+            at = nr
             if nr in self.anused and not what.startswith("deldir"):
                 self.err.append("%s: anode %d also in a deldir slot" % (what, nr))
             self.anlive.add(nr)
@@ -149,11 +152,16 @@ class Check:
             if a is None:
                 self.err.append("%s: anode %d unreadable" % (what, nr)); break
             cs, blk, nr = a
+            if cs and (cs > self.limit or blk + cs > self.limit):       # (an extent of 4 billion blocks is not walked)
+                self.err.append("%s: anode %d names %d blocks from %d, past the disk" % (what, at, cs, blk)); break
             if cs: out.append((cs, blk))
         return out
 
     # --- the tree ---------------------------------------------------------
-    def walk_dir(self, anodenr, path):
+    def walk_dir(self, anodenr, path, parent=0):
+        if anodenr in self.dirs:
+            self.err.append("%s: directory anode %d is reached twice" % (path or "/", anodenr)); return
+        self.dirs.add(anodenr)
         entries = []
         for cs, blk in self.chain(anodenr, path or "/"):
             for i in range(cs):
@@ -162,6 +170,8 @@ class Check:
                 if db is None: continue
                 if u32(db, 12) != anodenr:
                     self.err.append("%s: dirblock %d belongs to anode %d, not %d" % (path or "/", n, u32(db, 12), anodenr))
+                if u32(db, 16) != parent:
+                    self.err.append("%s: dirblock %d names parent %d, not %d" % (path or "/", n, u32(db, 16), parent))
                 o = 20
                 while o < self.blksz and db[o]:
                     size = db[o]
@@ -170,18 +180,22 @@ class Check:
                     typ = struct.unpack_from(">b", db, o + 1)[0]
                     an, fsize, nlen = u32(db, o + 2), u32(db, o + 6), db[o + 17]
                     name = db[o + 18:o + 18 + nlen].decode("latin-1")
+                    need = 18 + nlen + 1 + (db[o + 18 + nlen] if 18 + nlen < size else 0)
+                    if not need <= size <= need + 21:      # name, comment, at most 20 bytes of extra fields, a pad
+                        self.err.append("%s: dirblock %d entry %r has size %d for %d bytes of name and comment" % (path or "/", n, name, size, need))
                     entries.append((typ, an, fsize, name))
                     self.entries.append((anodenr, typ, an, name, self.link_field(db[o:o + size])))
                     o += size
         for typ, an, fsize, name in entries:
             full = path + "/" + name
             if typ == 2:
-                self.walk_dir(an, full)
+                self.walk_dir(an, full, anodenr)
             elif typ in (-3, 3):                # a file, a soft link (its target in a data block)
-                blocks = sum(cs for cs, _ in self.chain(an, full))
+                extents = self.chain(an, full)
+                blocks = sum(cs for cs, _ in extents)
                 if blocks * self.bs < fsize:
                     self.err.append("%s: %d blocks for %d bytes" % (full, blocks, fsize))
-                for cs, blk in self.chain(an, full):
+                for cs, blk in extents:
                     for s in range(blk, blk + cs):
                         if s <= self.lastres or s >= self.disksize:
                             self.err.append("%s: data block %d outside the data area" % (full, s))
@@ -263,7 +277,9 @@ class Check:
 
     def check_reserved_bitmap(self):
         free = 0
-        for t in range(self.numres):
+        if self.numres > len(self.resbits) * 8:
+            self.err.append("rootblock names %d reserved blocks, its bitmap has room for %d" % (self.numres, len(self.resbits) * 8))
+        for t in range(min(self.numres, len(self.resbits) * 8)):
             n = self.firstres + t * self.cluster
             isfree = (self.resbits[t // 8] >> (7 - t % 8)) & 1
             free += isfree
@@ -297,6 +313,8 @@ class Check:
         self.anused, self.anlive, self.deleted = set(), set(), []
         if self.extension:
             ex = self.block(self.extension, b"EX")
+            if ex is not None and u32(ex, 28):
+                self.err.append("the extension notes an unfinished operation %d" % u32(ex, 28))
             if ex is not None and self.options & 8:      # MODE_DELDIR
                 for i in range(min(u16(ex, 0x36), 32)):
                     dd = u32(ex, 0x90 + 4 * i)

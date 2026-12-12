@@ -63,6 +63,12 @@ def put_handler(d, handler):
     return n, ver
 
 
+def summed(d, o):
+    """whether the RDB block at byte o adds up: its SummedLongs (5 .. 128) to 0"""
+    n = u32(d, o + 4)
+    return 5 <= n <= 128 and o + 4 * n <= len(d) and sum(struct.unpack_from(">%dI" % n, d, o)) & 0xFFFFFFFF == 0
+
+
 def handlers(d):
     """every filesystem header of the RDB in list order ->
     [(block, dostype, (version, revision), the handler's bytes or None when
@@ -71,10 +77,10 @@ def handlers(d):
     while b != END and b not in seen and d[b * 512:b * 512 + 4] == b"FSHD":
         seen.add(b)
         o = b * 512
-        data, seg, ok, walked = b"", u32(d, o + 72), sum(struct.unpack_from(">%dI" % u32(d, o + 4), d, o)) & 0xFFFFFFFF == 0, set()
+        data, seg, ok, walked = b"", u32(d, o + 72), summed(d, o), set()
         while seg != END:
             so = seg * 512
-            if seg in walked or d[so:so + 4] != b"LSEG" or sum(struct.unpack_from(">%dI" % u32(d, so + 4), d, so)) & 0xFFFFFFFF:
+            if seg in walked or d[so:so + 4] != b"LSEG" or not summed(d, so):
                 ok = False
                 break
             walked.add(seg)

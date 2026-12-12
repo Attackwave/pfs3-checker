@@ -141,7 +141,8 @@ class T:
         self.emit("s %d %s" % (k, text))
         return "#%d" % k
 
-    # r1: None (recorded), "T" (not 0), "F" (0), a number; r2: None, a number
+    # r1: None (recorded), "T" (not 0), "P" (above 0: a length, where below 0 is a failure),
+    # "F" (0), a number; r2: None, a number
     # quiet: no row of its own unless it fails (a post() reports); opt: a
     # line the script may jump over
     def p(self, action, *args, var=63, r1=None, r2=None, what="", exact=False, quiet=False, opt=False):
@@ -925,14 +926,14 @@ def ch6():
             return None if got.lower().endswith(expected) else "the path is %r" % got
         return check
     t.name("soft", 3)
-    t.p("READ_LINK", d, "&3", "@%d" % BUF, 256, r1="T", what="READ_LINK")
+    t.p("READ_LINK", d, "&3", "@%d" % BUF, 256, r1="P", what="READ_LINK")
     t.dump(BUF, 64, path("ch6/target2"), "the path returned")
     t.p("READ_LINK", d, "&3", "@%d" % BUF, 4, what="READ_LINK into 4 bytes", exact=True)
     t.name("ch6/dir", 2)
     link("softdir", "&2", 1, r1="T", what="a soft link to a directory")
     t.lock(d, "softdir/in", r1="F", r2=233, what="a path through it")
     t.name("softdir/in", 3)
-    t.p("READ_LINK", d, "&3", "@%d" % BUF, 256, r1="T", what="READ_LINK of the path through it")
+    t.p("READ_LINK", d, "&3", "@%d" % BUF, 256, r1="P", what="READ_LINK of the path through it")
     t.dump(BUF, 64, path("ch6/dir/in"), "the path returned: the link replaced, the rest kept")
     t.name("nowhere", 2)
     link("dangling", "&2", 1, r1="T", what="a soft link to nothing")
@@ -1190,15 +1191,19 @@ def parse(t, log):
             continue
         f = lines[j].split(" ", 1)[1] if " " in lines[j] else ""
         j += 1
-        if x["kind"] == "p":
-            a, b = (int(h, 16) for h in f.split())
-            out.append((a - (a >> 31 << 32), b))
-        elif x["kind"] in ("c", "o", "g"):
-            out.append(int(f, 16))
-        elif x["kind"] == "d":
-            out.append(bytes.fromhex(f))
-        else:
-            out.append(f)
+        try:
+            if x["kind"] == "p":
+                a, b = (int(h, 16) for h in f.split())
+                out.append((a - (a >> 31 << 32), b))
+            elif x["kind"] in ("c", "o", "g"):
+                out.append(int(f, 16))
+            elif x["kind"] == "d":
+                out.append(bytes.fromhex(f))
+            else:
+                out.append(f)
+        except ValueError:                  # a line cut short: nothing after it is believed
+            out.append(None)
+            dead = True
     return out
 
 
@@ -1232,12 +1237,13 @@ def judge(t, got):
                 row(x["case"], x["what"], "", "-", "NORUN")
         elif k == "p":
             r1, r2 = x["r1"], x["r2"]
-            ok1 = r1 is None or (g[0] != 0 if r1 == "T" else g[0] == 0 if r1 == "F" else g[0] == r1)
+            ok1 = r1 is None or (g[0] != 0 if r1 == "T" else g[0] > 0 if r1 == "P" else g[0] == 0 if r1 == "F" else g[0] == r1)
             ok2 = r2 is None or g[1] == r2
-            wanted = ("" if r1 is None else "not 0" if r1 == "T" else "0" if r1 == "F" else "%d" % r1) + (
+            wanted = ("" if r1 is None else "not 0" if r1 == "T" else "above 0" if r1 == "P" else "0" if r1 == "F" else "%d" % r1) + (
                 " (%s)" % err(r2) if r2 else "")
-            verdict = "INFO" if r1 is None and r2 is None else "PASS" if ok1 and ok2 else \
-                "UNSUP" if g in ((0, 209), (0, 236)) else "FAIL"
+            unknown = g[0] in (0, -1) and g[1] in (209, 236) and r2 not in (209, 236)    # ACTION_NOT_KNOWN, NOT_IMPLEMENTED
+            verdict = ("UNSUP" if unknown else "INFO") if r1 is None and r2 is None else \
+                "PASS" if ok1 and ok2 else "UNSUP" if unknown else "FAIL"
             if not x["quiet"] or verdict in ("FAIL", "UNSUP"):
                 row(x["case"], x["what"], wanted, show(g), verdict)
         elif k == "d":
@@ -1293,9 +1299,12 @@ def main():
     result["doctor"] = [l for l in tools.splitlines() if l.startswith(("ERROR", "DOCTOR ERROR", "WARNING", "format rc"))]
     print("pfspkt: %s; pfsdoctor: %s; host check: %s" % ("ran" if done else "HUNG", "; ".join(result["doctor"]) or "-",
                                                          "; ".join(host[:3]) or "clean"))
+    for l in result["doctor"] + host[:20]:  # each on a line of its own: these are findings
+        if "ERROR" in l or l in host:
+            print(l if l.startswith(("ERROR", "DOCTOR ERROR")) else "ERROR " + l)
     if out_json:
         json.dump(result, open(out_json, "w"), indent=1)
-    return 1 if bad or host or not done else 0
+    return 1 if bad or host or not done or any("ERROR" in l for l in result["doctor"]) else 0
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ four minutes is reported as "no boot" and skipped.
 
 | Directory | Holds |
 |-----------|-------|
-| `roms/` | your Kickstart ROM (3.x, A1200); the first `*.rom` is used |
+| `roms/` | your Kickstart ROMs; by default the last by name with `1200` in its name, else the first |
 | `workbench/` | your Workbench 3.1 disk image; the first `*.adf` (the boot floppies take their C commands from it) |
 | `packages/` | the handler packages to test: directories or `.lha` archives |
 | `images/` | the base volume `pfs.hdf`; made on first use from the package and the Workbench disk |

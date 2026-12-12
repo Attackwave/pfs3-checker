@@ -210,7 +210,7 @@ def command(name, pkg, handler, hdf, out):
 
 def machines(specs):
     """--machine MODEL[,CPU[,ROM]] -> [(label, model, cpu, rom)]; none given:
-    an A1200 with the first ROM of roms/"""
+    an A1200 with emu.ROM"""
     out = []
     for spec in specs or ["A1200"]:
         model, cpu, rom = (spec.split(",") + ["", ""])[:3]
@@ -249,6 +249,8 @@ def run_check(name, pkg, handler, base, run_dir, machine):
         p = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         text += p.stdout
         rc = rc or p.returncode
+        if rc:                              # (what follows would work on what an earlier run left)
+            break
     took = time.time() - start
     open(os.path.join(out, "stdout.txt"), "w").write(text)
     for folder, _, files in os.walk("work"):            # what the run left: its logs
@@ -359,7 +361,7 @@ def review(run_dir):
         return None, []
     try:
         r = json.load(open(path))
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         return None, ["review.json is not JSON: %s" % e]
     if not isinstance(r, dict) or not isinstance(r.get("statement"), str) or not isinstance(r.get("findings", []), list):
         return None, ['review.json: an object with "statement" (a text) and "findings" (a list) is expected']
@@ -368,6 +370,8 @@ def review(run_dir):
         at = "review.json: finding %d" % (i + 1)
         if not isinstance(f, dict) or not all(isinstance(f.get(k), str) and f[k] for k in ("check", "title", "class", "severity", "assessment", "evidence")):
             bad.append(at + ": check, title, class, severity, assessment and evidence are texts and none is empty"); continue
+        if not all(isinstance(f.get(k, ""), str) for k in ("chapter", "case", "what", "reproduce")):
+            bad.append(at + ": chapter, case, what and reproduce are texts where given"); continue
         if f["class"] not in CLASSES: bad.append("%s: class %r is none of %s" % (at, f["class"], ", ".join(CLASSES)))
         if f["severity"] not in SEVERITIES: bad.append("%s: severity %r is none of %s" % (at, f["severity"], ", ".join(SEVERITIES)))
         if f["check"] not in checks: bad.append("%s: the run has no check %r" % (at, f["check"]))
@@ -546,7 +550,7 @@ def main():
     ap.add_argument("--handler", default="pfs3aio", help="the handler file of the package to test (default: pfs3aio)")
     ap.add_argument("--machine", action="append", metavar="MODEL[,CPU[,ROM]]",
                     help="the machine: an Amiberry model (A1200, A600, A4000, ...), another CPU than the model's (68000 .. 68060), "
-                         "a ROM of roms/ (default: A1200 with the first ROM); several run one after the other")
+                         "a ROM of roms/ (default: an A1200 with the last ROM by name that has 1200 in its name); several run one after the other")
     ap.add_argument("--base", default=os.path.join("images", "pfs.hdf"), help="the base volume (default: images/pfs.hdf, made if missing)")
     ap.add_argument("--output", help="the run's directory (default: output/PACKAGE-HANDLER-DATE)")
     ap.add_argument("--create-report", metavar="RUN", help="make report.html and report.pdf of a finished run again, "

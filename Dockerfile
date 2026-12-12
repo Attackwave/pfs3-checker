@@ -5,6 +5,7 @@
 #   docker build -t pfs3-checker .
 #   docker run --rm -v "$PWD/roms:/app/roms:ro" -v "$PWD/workbench:/app/workbench:ro" \
 #       -v "$PWD/packages:/app/packages:ro" -v "$PWD/output:/app/output" \
+#       -v "$PWD/images:/app/images" \
 #       pfs3-checker --check-all
 FROM debian:trixie-slim
 
