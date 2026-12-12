@@ -1,0 +1,10 @@
+.git
+work
+output
+roms
+workbench
+packages
+images
+docs
+**/__pycache__
+tools

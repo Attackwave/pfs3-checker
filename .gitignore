@@ -1,0 +1,29 @@
+# Supplied by the user, never part of the repository: Kickstart ROMs,
+# Workbench disks, handler packages, volumes. Only each directory's README
+# is tracked.
+/roms/*
+/workbench/*
+/packages/*
+/images/*
+!/roms/README.md
+!/workbench/README.md
+!/packages/README.md
+!/images/README.md
+
+# The same kinds of file anywhere else: a net under a file dropped in the
+# wrong place.
+*.rom
+*.adf
+*.hdf
+*.hdz
+*.lha
+*.lzx
+*.iso
+*.dms
+
+# What runs make, tools fetched by --install-tools, local reference material
+/work/
+/output/
+/tools/
+/docs/reference/
+__pycache__/
