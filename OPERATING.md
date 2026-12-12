@@ -21,7 +21,7 @@ stop.
 
 ## 0. Native or in the container
 
-If `amiberry` and `xdftool` are installed, or the person asks for it, run
+If `amiberry` is installed, or the person asks for it, run
 the script natively: the commands below as they stand. Otherwise, or if
 the person asks for the container, and `docker` is there:
 
@@ -44,7 +44,7 @@ write to them.) The image holds the emulator, the tools and the browser;
   **stop**. Tell the person which file goes into which directory (the
   output and `roms/README.md`, `workbench/README.md`,
   `packages/README.md` say it) and wait.
-- Amiberry, amitools or Chromium missing: say what is missing and how the
+- Amiberry or Chromium missing: say what is missing and how the
   README installs it, or use the container (README, "Requirements") if
   Docker is there. Install system packages only if the person agrees.
 

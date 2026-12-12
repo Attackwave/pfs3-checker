@@ -3,30 +3,24 @@
 
     python3 lib/mkbase.py OUT.hdf TOOLDIR [HANDLER]
 
-An 8 MB hard disk image with an RDB (amitools' rdbtool): the handler file
+An 8 MB hard disk image with an RDB (lib/pfsaio.py new_disk): the handler file
 TOOLDIR/HANDLER (pfs3aio by default) in its filesystem header blocks and
 one partition PDH0 of type PFS\\3. Kickstart then boots a floppy,
 TOOLDIR/pfsformat formats the partition and the Workbench disk (in DF1:)
 is copied onto it, so the volume holds files and directories to read,
 damage and repair. TOOLDIR/pfsdoctor and lib/pfscheck.py check the result.
 """
-import os, re, subprocess, sys
+import os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 sys.path.insert(0, "lib")
-import pfsks, pfscheck
+import pfsks, pfscheck, pfsaio
 
 
 def bare(out, handler):
     """the image with its RDB, the partition not formatted"""
-    m = re.search(rb"\$VER: [^\0\n]*? (\d+)\.(\d+)", open(handler, "rb").read())
-    ver = "%d.%d" % (int(m.group(1)), int(m.group(2))) if m else "0.0"
-    if os.path.exists(out):
-        os.remove(out)
-    subprocess.run(["rdbtool", out, "create", "chs=65,4,63", "+", "init", "rdb_cyls=2", "+",
-                    "fsadd", handler, "dostype=PFS3", "version=" + ver, "+",
-                    "fill", "name=PDH0", "dostype=PFS3"], check=True, stdout=subprocess.DEVNULL)
+    open(out, "wb").write(pfsaio.new_disk(open(handler, "rb").read()))
 
 
 def populated(out, tooldir, handler="pfs3aio"):

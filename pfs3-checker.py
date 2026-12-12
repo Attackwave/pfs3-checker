@@ -57,7 +57,7 @@ CHECKS = [
 ]
 NAMES = [c[0] for c in CHECKS]
 __doc__ += "".join("\n    %-8s %s (about %d min)" % (c[0], c[1], c[3]) for c in CHECKS) + "\n"
-BAD = re.compile(r"\b(DIFFERS|HUNG|FAIL|NORUN|INCOMPLETE|failed|Traceback|no result|given up)\b|^\s*\d*\s*(DOCTOR )?ERROR", re.M)
+BAD = re.compile(r"\b(DIFFERS|HUNG|FAIL|NORUN|INCOMPLETE|failed|Traceback|no result|given up|DOCTOR ERROR)\b|^\s*\d*\s*ERROR", re.M)
 CLASSES = ("handler defect", "documented limit", "test fault", "follow-up", "undecided")     # (in the report's order)
 SEVERITIES = ("data loss", "wrong result", "wrong error code", "missing feature", "none")
 
@@ -145,8 +145,6 @@ def requirements(pkg, handler):
     amiberry = tool("amiberry")
     ver = subprocess.run([amiberry, "--version"], capture_output=True, text=True).stdout.splitlines()[0] if amiberry else ""
     add("amiberry (the emulator)", amiberry, True, ver or "not on the PATH: https://amiberry.com")
-    for t in ("xdftool", "rdbtool"):
-        add("%s (amitools)" % t, tool(t), True, tool(t) or "pip install amitools")
     add("m68k-floppy (floppy image tool)", os.access(emu.FLOPPY, os.X_OK), True,
         emu.FLOPPY if os.access(emu.FLOPPY, os.X_OK) else "./pfs3-checker.py --install-tools")
     bins = [n for n in ("pkt", "tick", "iconstub", "pfsfmt") if not os.path.exists(os.path.join("amiga", "bin", n))]
@@ -263,11 +261,28 @@ def run_check(name, pkg, handler, base, run_dir, machine):
                 shutil.copy(src, dst)
     if os.path.exists(os.path.join(out, "clean.hdf")):
         os.remove(os.path.join(out, "clean.hdf"))
-    marked = [l.strip()[:200] for l in text.splitlines() if BAD.search(l)]      # the lines that make it "fail"
-    status = "fail" if rc or marked else "pass"
-    res = dict(name=name, status=status, exit=rc, seconds=round(took), stdout="stdout.txt", findings=marked[:200])
+    res = judged(dict(name=name, exit=rc, seconds=round(took), stdout="stdout.txt"), text)
     json.dump(res, open(os.path.join(out, "check.json"), "w"), indent=1)
     return res
+
+
+def judged(res, text):
+    """a check's status from its exit code and the lines of its output that are findings"""
+    marked = [l.strip()[:200] for l in text.splitlines() if BAD.search(l)]
+    return dict(res, status="fail" if res["exit"] or marked else "pass", findings=marked[:200])
+
+
+def rejudge(run_dir):
+    """the same for a finished run, from its stored output: a report made
+    again reads it with the pattern of the version that makes it"""
+    path = os.path.join(run_dir, "summary.json")
+    s = json.load(open(path))
+    for i, c in enumerate(s["checks"]):
+        out = os.path.join(run_dir, c["name"], "stdout.txt")
+        if os.path.exists(out):
+            s["checks"][i] = judged(c, open(out, errors="replace").read())
+            json.dump(s["checks"][i], open(os.path.join(run_dir, c["name"], "check.json"), "w"), indent=1)
+    json.dump(s, open(path, "w"), indent=1)
 
 
 # --- the report ----------------------------------------------------------------
@@ -566,6 +581,7 @@ def main():
         runs = [d for d in [a.create_report] + sorted(os.path.join(a.create_report, n) for n in os.listdir(a.create_report))
                 if os.path.isfile(os.path.join(d, "summary.json")) and json.load(open(os.path.join(d, "summary.json")))["checks"]]
         for d in runs:
+            rejudge(d)
             prompt(d)
             print(report(d))
             print(pdf(d) or "no Chromium or Chrome: no report.pdf")

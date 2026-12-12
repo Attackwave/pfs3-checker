@@ -35,7 +35,7 @@ def put_handler(d, handler):
     fshd = u32(d, 32)
     assert fshd != END and d[fshd * 512:fshd * 512 + 4] == b"FSHD", "no filesystem header"
     old, b = set(), u32(d, fshd * 512 + 72)
-    first = b
+    first = b if b != END else fshd + 1     # (a header without a handler yet)
     while b != END:
         assert d[b * 512:b * 512 + 4] == b"LSEG" and b not in old, "broken segment chain"
         old.add(b)
@@ -56,11 +56,40 @@ def put_handler(d, handler):
         rdb_sum(d, b)
     m = re.search(rb"\$VER: [^\0\n]*? (\d+)\.(\d+)", handler)
     ver = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    p32(d, fshd * 512 + 72, new[0])         # fhb_SegListBlocks
     p32(d, fshd * 512 + 36, ver[0] << 16 | ver[1])
     rdb_sum(d, fshd)
     p32(d, 152, max(u32(d, 152), new[-1]))  # rdb_HighRDSKBlock
     rdb_sum(d, 0)
     return n, ver
+
+
+def new_disk(handler, cyls=65, heads=4, secs=63, rdb_cyls=2, name=b"PDH0", dostype=0x50465303):
+    """-> a hard disk image (bytearray) with an RDB: one partition over
+    all cylinders behind the RDB's, not formatted, and the handler in
+    the filesystem header blocks. Block 0 RDSK, 1 PART, 2 FSHD, then the
+    handler's segments."""
+    d = bytearray(cyls * heads * secs * 512)
+    def block(n, ident, longs, text=()):
+        o = n * 512
+        d[o:o + 4] = ident
+        for i, v in {1: 64, **longs}.items():
+            p32(d, o + 4 * i, v)
+        for at, t in text:
+            d[o + at:o + at + len(t)] = t
+        rdb_sum(d, n)
+    cylblocks = heads * secs
+    block(0, b"RDSK", {3: 7, 4: 512, 5: 7, 6: END, 7: 1, 8: 2, 9: END,           # host id, block size, flags, lists
+                       16: cyls, 17: secs, 18: heads, 19: 1, 20: cyls, 24: cyls, 25: cyls, 26: 3,
+                       33: rdb_cyls * cylblocks - 1, 34: rdb_cyls, 35: cyls - 1, 36: cylblocks, 38: 2},
+          [(160, b"PFS3CHK\0"), (168, b"TEST IMAGE\0")])
+    block(1, b"PART", {3: 7, 4: END,
+                       32: 16, 33: 128, 35: heads, 36: 1, 37: secs, 38: 2, 41: rdb_cyls, 42: cyls - 1, 43: 30,
+                       45: 0xFFFFFF, 46: 0x7FFFFFFE, 48: dostype},
+          [(36, bytes([len(name)]) + name)])
+    block(2, b"FSHD", {4: END, 8: dostype, 10: 0x180, 18: END, 19: END})        # patch flags: seglist, globalvec
+    put_handler(d, handler)
+    return d
 
 
 def summed(d, o):

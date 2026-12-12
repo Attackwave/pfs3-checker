@@ -115,8 +115,6 @@ that there is no review yet.
 
 - Linux, Python 3.8 or newer (standard library only).
 - [Amiberry](https://amiberry.com) on the PATH; it runs without a window.
-- [amitools](https://github.com/cnvogelg/amitools) (`pip install amitools`)
-  for `xdftool` and `rdbtool`.
 - `m68k-floppy` from [m68k](https://github.com/Attackwave/m68k):
   `./pfs3-checker.py --install-tools` fetches the latest release into
   `tools/m68k/` (Linux and macOS, x86-64 and arm64) and checks it against

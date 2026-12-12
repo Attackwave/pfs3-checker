@@ -18,8 +18,10 @@ A check's verdict:
   INFO   nothing is specified; the answer is recorded
   NORUN  the script did not get there (the chapter stopped: a crash, a hang)
 
-Scripts, pkt and the logs travel on a second disk (an FFS image made and
-read with amitools' xdftool); the logs stay in work/pfspkt/.
+Scripts, pkt and the logs travel on a second disk WDH0: (a floppy image
+of 880 KB, FFS, made and read with m68k-floppy and given to the machine
+as a hard disk: a floppy drive's writes proved unreliable in the
+emulator); the logs stay in work/pfspkt/.
 """
 import json, os, struct, subprocess, sys, zlib
 
@@ -1120,13 +1122,6 @@ CHAPTERS = [ch1, ch2, ch3, ch4, ch5, ch6, ch7, ch8, ch9]
 
 # --- running and reading --------------------------------------------------------
 
-def xdf(img, *cmds):
-    args = []
-    for c in cmds:
-        args += (["+"] if args else []) + list(c)
-    return subprocess.run(["xdftool", img] + args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
-
-
 def boot(tooldir, handler, tests, run=None, files=(), fetch=()):
     """-> {chapter: its log}, the doctor's output, done.
     run: instead of the chapters one after the other, a function giving
@@ -1135,18 +1130,19 @@ def boot(tooldir, handler, tests, run=None, files=(), fetch=()):
     files to bring back from the work disk, each under its name"""
     os.makedirs(OUT, exist_ok=True)
     pkt = pfsks.rb.build("pkt")
-    hdf, work = (os.path.abspath(os.path.join(OUT, n)) for n in ("pfs.hdf", "work.hdf"))
+    hdf, work = (os.path.abspath(os.path.join(OUT, n)) for n in ("pfs.hdf", "work.adf"))
     img = bytearray(open(SRC, "rb").read())
     pfsaio.put_handler(img, open(os.path.join(tooldir, handler), "rb").read())
     open(hdf, "wb").write(img)
     if os.path.exists(work):
         os.remove(work)
-    cmds = [("create", "size=8M"), ("format", "Work", "DOS3"), ("write", pkt, "pkt")] + [("write", l, n) for l, n in files]
+    pfsks.rb.floppy(work, "--format", "Work", "--ffs")
+    for local, name in [(pkt, "pkt")] + list(files):
+        pfsks.rb.floppy(work, "--add-file", local, name)
     for t in tests:
         s = os.path.join(OUT, t.key + ".script.txt")
         open(s, "w", encoding="latin-1").write("\n".join(t.lines) + "\n")
-        cmds.append(("write", s, t.key))
-    xdf(work, *cmds)
+        pfsks.rb.floppy(work, "--add-file", s, t.key)
     ss = ["failat 21", 'echo "" >ram:enter', "copy WDH0:pkt ram:pkt"] + ["copy WDH0:%s ram:%s" % (n, n) for _, n in files] + [
           "pfsformat DEVICE=PDH0: NAME=PktVol QUICK <ram:enter >ram:format",
           'echo "format rc $RC" >>ram:format', "copy ram:format WDH0:format"]
@@ -1161,11 +1157,11 @@ def boot(tooldir, handler, tests, run=None, files=(), fetch=()):
     ss += ["wait 3", 'echo "done" >df0:result', ""]
     adf = pfsks.boot_disk("\n".join(ss), os.path.join(tooldir, "pfsdoctor"),
                           [(os.path.join(tooldir, "pfsformat"), "pfsformat")])
-    hf = "hardfile2=rw,%s:%s,32,1,2,512,0,,uae%d"       # (the work disk is not an RDB disk)
-    done = pfsks.run(hdf, adf, cancel=True, more=["-s", hf % ("WDH0", work, 1)])
+    # the work disk: a floppy image (880 KB, FFS) as a hard disk of a floppy's geometry, no RDB
+    done = pfsks.run(hdf, adf, cancel=True, more=["-s", "hardfile2=rw,WDH0:%s,11,2,2,512,0,,uae1" % work])
     def get(name):
         try:
-            data = xdf(work, ("type", name))
+            data = pfsks.rb.floppy(work, "--extract", name)
         except subprocess.CalledProcessError:
             return ""
         open(os.path.join(OUT, name + ".log"), "wb").write(data)

@@ -1,4 +1,4 @@
-# pfs3-checker in a container: the emulator, amitools and a browser for the
+# pfs3-checker in a container: the emulator and a browser for the
 # PDF. The Kickstart ROM, the Workbench disk and the package under test are
 # not part of the image; they are mounted (see README.md).
 #
@@ -14,12 +14,11 @@ ARG AMIBERRY_VERSION=8.5.0
 ARG M68K_VERSION=latest
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        python3 python3-pip ca-certificates curl unzip lhasa chromium fonts-dejavu-core \
+        python3 ca-certificates curl unzip lhasa chromium fonts-dejavu-core \
     && curl -fsSL -o /tmp/amiberry.zip \
         "https://github.com/BlitterStudio/amiberry/releases/download/v${AMIBERRY_VERSION}/amiberry-v${AMIBERRY_VERSION}-debian-trixie-${TARGETARCH}.zip" \
     && unzip -q /tmp/amiberry.zip -d /tmp/amiberry \
     && apt-get install -y --no-install-recommends /tmp/amiberry/*.deb \
-    && pip3 install --no-cache-dir --break-system-packages amitools \
     && rm -rf /tmp/amiberry /tmp/amiberry.zip /var/lib/apt/lists/*
 
 # the emulator and the browser refuse to run as root

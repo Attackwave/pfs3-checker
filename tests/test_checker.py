@@ -12,7 +12,7 @@ c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
 
 for line in ("full  DIFFERS: 1 2", "boot 3 HUNG", "  2 DOCTOR ERROR: out of memory", "ERROR bitmap", "pfsks: failed",
-             "no result", "pfsperf: INCOMPLETE", "  2 pfsks: no disk written to for 300 s, given up; the log's last line: x", "ch9 12 PASS 1 FAIL"):
+             "no result", "pfsperf: INCOMPLETE", "4096  ran  format rc 0; doctor: DOCTOR ERROR: out of memory; host check: clean", "  2 pfsks: no disk written to for 300 s, given up; the log's last line: x", "ch9 12 PASS 1 FAIL"):
     assert c.BAD.search(line), line
 for line in ("comment79   as expected", "pfsks: ok", "  2 doctor after", "No errors found", "780 PASS", "  2 note: the first run stood still (Validating main 1528); this is the second"):
     assert not c.BAD.search(line), line
@@ -44,4 +44,14 @@ with tempfile.TemporaryDirectory() as run:
     assert verdict(dict(good, reproduce=5))[1]
     open(os.path.join(run, "review.json"), "w").write("{")
     assert c.review(run)[1]
+
+# a disk image made here: its RDB is read back, the handler whole, the partition found
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+import pfsaio, pfscheck
+handler = b"\x00\x00\x03\xf3" + bytes(range(256)) * 9 + b"$VER: test 12.3 "
+disk = pfsaio.new_disk(handler)
+(blk, dostype, ver, data), = pfsaio.handlers(disk)
+assert (blk, dostype, ver) == (2, 0x50465303, (12, 3)) and data == handler + bytes(-len(handler) % 4)
+assert pfscheck.part_block(disk) == 512 and pfscheck.rdb_offset(disk) == 2 * 4 * 63 * 512
+assert all(pfsaio.summed(disk, b * 512) for b in range(3 + -(-len(handler) // pfsaio.DATA)))
 print("ok")
