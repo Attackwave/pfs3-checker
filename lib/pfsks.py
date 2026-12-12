@@ -97,7 +97,9 @@ def run(hdf, adf, rom=ROM, cancel=False, more=()):
     It is given up as hung when no disk of the machine was written to for
     PFSKS_STALL seconds (300 on the fast machine, else 900): a machine that works writes its log, one
     that loops or waits writes nothing. PFSKS_WAIT (600 s) is the limit for
-    a run that keeps writing."""
+    a run that keeps writing. An emulator that grows past PFSKS_RSS MB
+    (4096) is given up too: on some damaged volumes it was seen to take 20 GB
+    of the host's memory within four minutes."""
     log = open(os.path.join(OUT, "kick.log"), "w")
     env = rb.env()
     emu = subprocess.Popen(rb.amiberry(adf, rom, hdf) + list(more),
@@ -106,20 +108,29 @@ def run(hdf, adf, rom=ROM, cancel=False, more=()):
     disks = [adf, hdf] + [m for a in more for m in re.findall(r"hardfile2=[^:]*:([^,]+),", a)]
     # (a slow machine reading a whole volume writes nothing for minutes)
     stall = int(os.environ.get("PFSKS_STALL") or (300 if os.environ.get("PFS_FAST") else 900))
-    seen, moved = None, time.time()
+    seen, moved, mb = None, time.time(), 0
+    grown = int(os.environ.get("PFSKS_RSS", "4096"))
+    def last_line():
+        try:
+            return ([l for l in rb.floppy(adf, "--extract", "log").decode("latin-1", "replace").splitlines() if l.strip(". ")] or ["(no log)"])[-1][:100]
+        except subprocess.CalledProcessError:
+            return "(no log)"
     try:
         deadline = time.time() + int(os.environ.get("PFSKS_WAIT", "600"))
         while time.time() < deadline:
             time.sleep(5)
+            try:                            # (no /proc: no such watch)
+                mb = int(open("/proc/%d/statm" % emu.pid).read().split()[1]) * os.sysconf("SC_PAGE_SIZE") >> 20
+            except (OSError, ValueError, IndexError):
+                mb = 0
+            if mb > grown:
+                print("pfsks: the emulator grew to %d MB, given up; the log's last line: %s" % (mb, last_line()), flush=True)
+                break
             now = [os.path.getmtime(d) for d in disks if os.path.exists(d)]
             if now != seen:
                 seen, moved = now, time.time()
             elif time.time() - moved > stall:
-                try:
-                    last = [l for l in rb.floppy(adf, "--extract", "log").decode("latin-1", "replace").splitlines() if l.strip(". ")][-1:]
-                except subprocess.CalledProcessError:
-                    last = []
-                print("pfsks: no disk written to for %d s, given up; the log's last line: %s" % (stall, (last or ["(no log)"])[0][:100]), flush=True)
+                print("pfsks: no disk written to for %d s, given up; the log's last line: %s" % (stall, last_line()), flush=True)
                 break
             try:
                 if b"done" in rb.floppy(adf, "--extract", "result"):
@@ -157,7 +168,7 @@ def run(hdf, adf, rom=ROM, cancel=False, more=()):
         # the host file only as it ends
         emu.terminate()
         try:
-            emu.wait(60)
+            emu.wait(10 if mb > grown else 60)     # (one that grows is not waited for)
         except subprocess.TimeoutExpired:
             emu.kill()
     if not ok and not cancel:
